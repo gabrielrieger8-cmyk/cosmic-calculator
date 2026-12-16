@@ -27,6 +27,26 @@ pub enum Message {
     Evaluate,
 }
 
+/// gr08: how qalc shows a result. The default is upstream's (18 decimals,
+/// qalc's own angle unit and grouping).
+#[derive(Debug, Clone, PartialEq)]
+pub struct QalcOptions {
+    pub max_decimals: u32,
+    /// Some(true): degrees; Some(false): radians; None: qalc's setting.
+    pub angle_degrees: Option<bool>,
+    /// Some(false): no thousands separator; None: qalc's setting.
+    pub digit_grouping: Option<bool>,
+    /// Some(false): a name qalc does not know is not read as a unit (`foo`
+    /// would become a unit expression); None: qalc's setting.
+    pub units: Option<bool>,
+}
+
+impl Default for QalcOptions {
+    fn default() -> Self {
+        Self { max_decimals: 18, angle_degrees: None, digit_grouping: None, units: None }
+    }
+}
+
 impl Calculator {
     pub fn new() -> Self {
         Self::default()
@@ -59,6 +79,12 @@ impl Calculator {
 
     /// Builds the qalc command: exact output for chaining, 18 decimals for display.
     pub fn qalc_command(&self, exact: bool) -> Command {
+        self.qalc_command_with(exact, &QalcOptions::default())
+    }
+
+    /// gr08: qalc_command with the display settings a frontend chooses
+    /// (GNOME Calculator's accuracy, angle unit and thousands separator).
+    pub fn qalc_command_with(&self, exact: bool, options: &QalcOptions) -> Command {
         let mut command = Command::new("qalc");
         // Never let qalc block waiting on stdin.
         command.stdin(Stdio::null());
@@ -68,7 +94,16 @@ impl Calculator {
             command.args(["-set", "fr exact", "-set", "maxdeci off"]);
             command.args(["-set", "unicode off"]);
         } else {
-            command.args(["-set", "maxdeci 18"]);
+            command.args(["-set", &format!("maxdeci {}", options.max_decimals)]);
+        }
+        if let Some(degrees) = options.angle_degrees {
+            command.args(["-set", if degrees { "angle deg" } else { "angle rad" }]);
+        }
+        if let Some(grouping) = options.digit_grouping {
+            command.args(["-set", if grouping { "digit grouping standard" } else { "digit grouping off" }]);
+        }
+        if let Some(units) = options.units {
+            command.args(["-set", if units { "units on" } else { "units off" }]);
         }
         if self.decimal_comma {
             command.args(["-set", "decimal comma on"]);
